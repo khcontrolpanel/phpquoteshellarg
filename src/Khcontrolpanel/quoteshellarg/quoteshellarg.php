@@ -1,40 +1,53 @@
 <?php
-declare (strict_types = 1);
+
+declare(strict_types=1);
+
 namespace Khcontrolpanel\quoteshellarg;
 
 /**
- * quotes shell arguments
- * (doing a better job than escapeshellarg)
+ * Quote one value so it can be passed to a Unix shell as a single argument.
  *
- * @param string|int|float $arg
- * @throws UnexpectedValueException if $arg contains null bytes
- * @return string
+ * Original implementation written for KhControlPanel.
+ *
+ * Why not just use PHP's escapeshellarg()? On some builds it mangles
+ * the value it is supposed to protect: non-ASCII bytes such as "æøå"
+ * and control bytes such as "\x01" can be stripped or changed, even
+ * though both are perfectly legal inside a shell argument.
+ *
+ * On Unix, a single-quoted argument is taken literally by the shell,
+ * byte for byte. Only two bytes need special handling inside it:
+ * a single quote, and a null byte (which a shell argument cannot
+ * contain at all, so it is rejected instead of silently dropped).
+ *
+ * @param string|int|float $arg The value to quote.
+ *
+ * @throws \UnexpectedValueException If $arg contains a null byte.
  */
-
-function quoteshellarg(string | int | float $arg): string
+function quoteshellarg(string|int|float $arg): string
 {
-    if (\is_float($arg)) {
-        // 17: >The 53-bit significand precision gives from 15 to 17 significant decimal digits precision.
-        return \escapeshellarg(\sprintf('%.17g', $arg));
-    }
     if (\is_int($arg)) {
-        return \escapeshellarg((string) $arg);
+        return "'" . (string) $arg . "'";
     }
-    static $isUnix = null;
-    if ($isUnix === null) {
-        $isUnix = \in_array(PHP_OS_FAMILY, array('Linux', 'BSD', 'Darwin', 'Solaris'), true) || PHP_OS === 'CYGWIN';
+
+    if (\is_float($arg)) {
+        // Keep full precision, e.g. 0.1 stays 0.10000000000000001
+        // instead of being rounded to "0.1" and back.
+        $arg = \sprintf('%.17g', $arg);
     }
-    if ($isUnix) {
-        // PHP's built-in escapeshellarg() for unix is kindof garbage: https://3v4l.org/Hkv7h
-        // corrupting-or-stripping UTF-8 unicode characters like "æøå" and non-printable characters like "\x01",
-        // both of which are fully legal in unix shell arguments.
-        // In single-quoted-unix-shell-arguments there are only 2 bytes that needs special attention: \x00 and \x27
-        if (false !== \strpos($arg, "\x00")) {
-            throw new \UnexpectedValueException('unix shell arguments cannot contain null bytes!');
-        }
-        return "'" . \strtr($arg, array("'" => "'\\''")) . "'";
+
+    $isUnix = \in_array(\PHP_OS_FAMILY, ['Linux', 'BSD', 'Darwin', 'Solaris'], true)
+        || \PHP_OS === 'CYGWIN';
+
+    if (!$isUnix) {
+        // Windows quoting has no single safe rule, so fall back to
+        // PHP's built-in there. KhControlPanel runs on Linux.
+        return \escapeshellarg($arg);
     }
-    // todo: quoteshellarg for windows? it's a nightmare though: https://docs.microsoft.com/en-us/archive/blogs/twistylittlepassagesallalike/everyone-quotes-command-line-arguments-the-wrong-way
-    // fallback to php's builtin escapeshellarg
-    return \escapeshellarg($arg);
+
+    if (\str_contains($arg, "\0")) {
+        throw new \UnexpectedValueException('Shell arguments cannot contain null bytes.');
+    }
+
+    // Close the quote, add an escaped quote, reopen it: 'foo'\''bar'
+    return "'" . \str_replace("'", "'\\''", $arg) . "'";
 }

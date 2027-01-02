@@ -2,11 +2,9 @@
 
 php quote shell arguments function, for KhControlPanel.
 
-Fork of `hestiacp/phpquoteshellarg`, with the namespace renamed
-`Hestiacp` → `Khcontrolpanel`. Single standalone file, doing a better
-job than PHP's builtin `escapeshellarg()`.
-
-Developed by https://github.com/divinity76/phpquoteshellarg
+Original implementation written for KhControlPanel. Single standalone
+file, doing a better job than PHP's builtin `escapeshellarg()`, which
+can strip or change non-ASCII and control characters.
 
 ## Installation
 
